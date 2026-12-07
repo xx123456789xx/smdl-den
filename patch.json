@@ -1,0 +1,22 @@
+{
+ "name": "baidu-no-transfer",
+ "version": 1,
+ "description": "百度网盘不转存：play 先走 sharedownload 拿明文 dlink 直连播放，失败回落原转存流程。由 index.merged.js 与 index.merged2.js 的差异抽取。",
+ "featureString": "getShareDownloadUrl",
+ "ops": [
+  {
+   "id": "baidu-play-sharedownload-first",
+   "anchor": ",x);if(!l)throw new Error(\"\\u767E\\u5EA6\\u64AD\\u653E\\u6587\\u4EF6\\u6807\\u8BC6\\u65E0\\u6548\");let f=(d7?await d7.getObjectDefault(\"/baidu_setting\",{}):{}).infinite!==!1,p=f?\"\\u767E\\u5E",
+   "replacement": ",x);if(!l)throw new Error(\"\\u767E\\u5EA6\\u64AD\\u653E\\u6587\\u4EF6\\u6807\\u8BC6\\u65E0\\u6548\");try{let h=await qs.getShareDownloadUrl(r[3]);if(h)return ya({parse:0,url:h,header:{\"User-Agent\":\"netdisk;P2SP;2.2.91.136;android-android;\",Cookie:qs.cookie||\"\",Referer:\"https://pan.baidu.com/\"}})}catch{}let f=(d7?await d7.getObjectDefault(\"/baidu_setting\",{}):{}).infinite!==!1,p=f?\"\\u767E\\u5E",
+   "expected": 1,
+   "marker": "await qs.getShareDownloadUrl(r[3])"
+  },
+  {
+   "id": "baidu-add-getShareDownloadUrl",
+   "anchor": "=(await we.get(f,{headers:o})).data;if(p.errno===0&&p.list.length>0)return p.list[0].dlink}async transferFile(t,r,n,i){let a=\"BDCLND=\"+i,s=this.cookie;s.includes(\"BDCLND\")||(s=s+\";",
+   "replacement": "=(await we.get(f,{headers:o})).data;if(p.errno===0&&p.list.length>0)return p.list[0].dlink}async getShareDownloadUrl(t){try{let r=await this.getRandsk();if(!r)return null;let n={...this.headers,cookie:this.cookieWithBdclnd},i=(await we.get(`${this.api}/share/tplconfig?surl=${this.surl}&fields=Espace_info,card_info,sign,timestamp&view_mode=${this.view_mode}&channel=${this.channel}&web=1&app_id=${this.app_id}`,{headers:n})).data,a=i?.data;if(!a?.sign)return null;let s=\"\";try{let c=(await we.get(`${this.api}/api/gettemplatevariable?clienttype=0&app_id=${this.app_id}&web=1&fields=${encodeURIComponent('[\"bdstoken\",\"token\",\"uk\",\"isdocuser\",\"servertime\"]')}`,{headers:n})).data;s=c?.result?.bdstoken||\"\"}catch{}let o=r;try{o=decodeURIComponent(r)}catch{}let x=JSON.stringify({sekey:o}),u=[[\"12\",{encrypt:\"0\",extra:x,fid_list:`[${t}]`,type:\"nolimit\"}],[\"0\",{encrypt:\"0\",extra:x,fid_list:`[${t}]`,primaryid:String(this.shareid||\"\"),uk:String(this.uk||\"\"),product:\"share\",type:\"nolimit\"}]];for(let[c,l]of u){try{let d=(await we.post(`${this.api}/api/sharedownload?channel=${this.channel}&clienttype=${c}&web=1&app_id=${this.app_id}&sign=${encodeURIComponent(a.sign)}&timestamp=${encodeURIComponent(a.timestamp||\"\")}&bdstoken=${encodeURIComponent(s)}`,uH.default.stringify(l),{headers:{...this.headers,cookie:this.cookieWithBdclnd,\"Content-Type\":\"application/x-www-form-urlencoded\",Referer:\"https://pan.baidu.com/disk/home\"}})).data;if(d&&d.errno===0&&Array.isArray(d.list)&&d.list[0]?.dlink)return d.list[0].dlink}catch{}}}catch{}return null}async transferFile(t,r,n,i){let a=\"BDCLND=\"+i,s=this.cookie;s.includes(\"BDCLND\")||(s=s+\";",
+   "expected": 1,
+   "marker": "async getShareDownloadUrl(t){"
+  }
+ ]
+}
