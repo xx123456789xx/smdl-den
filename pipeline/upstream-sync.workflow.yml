@@ -1,0 +1,75 @@
+name: smdl 上游自动同步
+
+# 每天检查一次上游 Darklessing/catvod 的 smdl 包有没有更新；
+# 有新版就自动走「融合配置 → 百度补丁 → 四关校验」全链，全过才发布。
+# 任何一步失败都不会动已发布的 index.js，只会开 Issue 说明卡在哪一步。
+on:
+schedule:
+- cron: "23 3 * * *" # 每天 03:23 UTC（北京 11:23）
+workflow_dispatch: {}
+
+permissions:
+contents: write
+issues: write
+
+concurrency:
+group: upstream-sync
+cancel-in-progress: false
+
+jobs:
+sync:
+runs-on: ubuntu-latest
+steps:
+- name: 检出本仓库
+uses: actions/checkout@v4
+
+- name: 准备 Node
+uses: actions/setup-node@v4
+with:
+node-version: "20"
+
+- name: 跑流水线（无新版自动空跑）
+id: build
+run: node pipeline/run.js build
+
+- name: 发布成品（仅当流水线产出新成品）
+if: steps.build.outputs.changed == 'true'
+env:
+UPSTREAM_MD5: ${{ steps.build.outputs.upstream_md5}}
+OUTPUT_MD5: ${{ steps.build.outputs.output_md5}}
+run: |
+git config user.name "github-actions[bot]"
+git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+git add index.js index.js.md5 pipeline/state.json
+git commit -m "chore(pipeline): 同步上游 smdl ${UPSTREAM_MD5:0:8}（自动融合+补丁，四关全过，成品 ${OUTPUT_MD5:0:8}）"
+git push
+
+- name: 失败时开 Issue（同阶段已有未关 Issue 则不重复开）
+if: failure()
+env:
+GH_TOKEN: ${{ github.token}}
+run: |
+STAGE="unknown"; REASON="流水线步骤失败，见本次运行日志"; ADAPT="false"
+if [ -f failure.json]; then
+STAGE=$(jq -r '.stage // "unknown"' failure.json)
+REASON=$(jq -r '.reason // "未知原因"' failure.json)
+ADAPT=$(jq -r '.adapt // false' failure.json)
+fi
+if [ "$ADAPT" = "true"]; then
+TITLE="上游新版无法自动衔接（${STAGE}）"
+else
+TITLE="上游同步出错（${STAGE}）"
+fi
+gh label create upstream-sync --force --description "smdl 上游自动同步流水线" >/dev/null 2>&1 || true
+EXIST=$(gh issue list --label upstream-sync --state open --search "in:title ${STAGE}" --json number --jq 'length')
+if [ "$EXIST" = "0"]; then
+gh issue create --title "$TITLE" --label upstream-sync --body "流水线在本阶段失败：**${STAGE}**
+
+原因：${REASON}
+
+运行日志：${{ github.server_url}}/${{ github.repository}}/actions/runs/${{ github.run_id}}
+
+已发布的 index.js 未被改动，应用继续用现行核心，不受影响。若标题带，是作者改版导致融合点/补丁锚点对不上，需要人工适配后在 Actions 页手动重跑本工作流。"
+else
+echo "已有同阶段未关闭 Issue，跳过重复创建"
+fi
