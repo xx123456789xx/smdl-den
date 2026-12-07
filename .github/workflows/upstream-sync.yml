@@ -1,0 +1,60 @@
+name: smdl 上游自动同步
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+      - name: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: build
+        id: build
+        run: node pipeline/run.js build
+      - name: publish
+        if: steps.build.outputs.changed == 'true'
+        env:
+          UPSTREAM_MD5: ${{ steps.build.outputs.upstream_md5 }}
+          OUTPUT_MD5: ${{ steps.build.outputs.output_md5 }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.js index.js.md5 pipeline/state.json
+          git commit -m "chore(pipeline): sync upstream smdl"
+          git push
+      - name: issue-on-failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          STAGE="unknown"
+          REASON="pipeline failed, see run log"
+          ADAPT="false"
+          if [ -f failure.json ]; then
+            STAGE=$(jq -r '.stage // "unknown"' failure.json)
+            REASON=$(jq -r '.reason // "unknown"' failure.json)
+            ADAPT=$(jq -r '.adapt // false' failure.json)
+          fi
+          if [ "$ADAPT" = "true" ]; then
+            TITLE="adapt-needed: upstream sync blocked at ${STAGE}"
+          else
+            TITLE="pipeline-failure: upstream sync error at ${STAGE}"
+          fi
+          gh label create upstream-sync --force >/dev/null 2>&1 || true
+          EXIST=$(gh issue list --label upstream-sync --state open --search "in:title ${STAGE}" --json number --jq 'length')
+          if [ "$EXIST" = "0" ]; then
+            gh issue create --title "$TITLE" --label upstream-sync --body "stage: ${STAGE}; reason: ${REASON}; run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. Published index.js untouched."
+          else
+            echo "duplicate issue exists, skip"
+          fi
